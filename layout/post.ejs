@@ -1,7 +1,6 @@
 <% if (page.cover) { %>
 <div class="post-cover-img-wrap">
-  <%# CUSTOM: 通过 coverRatio 前言变量支持自定义封面宽高比（如 coverRatio: 16:9），不设则保持默认 21:9；注意必须使用 unescaped 输出，否则引号会被转义为 HTML 实体导致 style 属性失效 %>
-  <div class="post-cover-img-placeholder"<%- page.coverRatio ? ` style="padding-top:${(page.coverRatio.split(':')[1]/page.coverRatio.split(':')[0]*100).toFixed(2)}%"` : '' %>></div>
+  <div class="post-cover-img-placeholder"<%- getCoverRatioStyle(page.coverRatio) %>></div>
   <div class="post-cover-img-placeholder-after"></div>
   <script>
     const coverImgStartTime = performance.now();
@@ -20,7 +19,6 @@
       }
     }
   </script>
-  <%# CUSTOM MODIFICATION: 使用 getAssetPath 替代 url_for，支持文章同目录资源路径 %>
   <img id="postCoverImg" class="cover-img" src="<%=getAssetPath(page.cover, page)%>" alt="" onload="onPostCoverImgLoaded(this)" />
   <% if(page.coverInfo) { %>
   <div class="cover-info">
@@ -42,7 +40,7 @@
 <% } %>
 
 <article id="post" class="article">
-  <h1 class="post-title"><%=page.title%><% if (page.subTitle) { %><span class="sub-title"><%=page.subTitle%></span><% } %><% if (page.travel_status) { %><span class="travel-badge travel-badge--<%=page.travel_status === '准备晃' ? 'plan' : 'done'%>"><%=page.travel_status%></span><% } %></h1>
+  <h1 class="post-title"><%=page.title%><% if (page.subTitle) { %><span class="sub-title"><%=page.subTitle%></span><% } %><%- partial('partials/custom/post-badges', { post: page, showRepost: false }) %></h1>
   <div class="post-meta">
     <% if (page.date && !date(page.date).startsWith('1970')) { %>
     <time class="date" datetime="<%=page.date.toJSON()%>">
@@ -65,19 +63,7 @@
   <% if (page.ageWarning && (Date.now() - new Date(page.date).getTime()) > 180 * 1000 * 60 * 60 * 24) { %>
     <div id="post-age-warning"><%-__('common.age_notice')%></div>
   <% } %>
-  <% if (page.repost) { %>
-  <div id="post-repost-notice">
-    <% if (page.repost_author && page.repost_url) { %>
-    本文转载自 <a href="<%= page.repost_url %>" target="_blank" rel="noopener"><%= page.repost_author %></a>
-    <% } else if (page.repost_author) { %>
-    本文转载自 <%= page.repost_author %>
-    <% } else if (page.repost_url) { %>
-    本文为转载文章，<a href="<%= page.repost_url %>" target="_blank" rel="noopener">原文链接</a>
-    <% } else { %>
-    本文为转载文章
-    <% } %>
-  </div>
-  <% } %>
+  <%- partial('partials/custom/repost-notice', { page: page }) %>
   <div id="page-content"><%-page.content%></div>
   <div id="page-content-end"></div>
   <div class="tags">
@@ -268,11 +254,11 @@ const seriesInfo = getSeriesInfo(page?.series);
   const hdrAssetsPrefix = page?.hdrAssetsPrefix || '';
 %>
 <link rel="stylesheet" href="<%=url_for(`/linen-theme/css/photoswipe.css?v=${version}`)%>" />
-<link rel="stylesheet" href="<%=url_for(`/linen-theme/css/photoswipe-dynamic-caption-plugin.css?v=${version}`)%>" />
+<link rel="stylesheet" href="<%=url_for(`/linen-theme/custom/css/photoswipe-dynamic-caption-plugin.css?v=${version}`)%>" />
 <script type="module" defer>
   import PhotoSwipeLightbox from '<%=url_for(`/linen-theme/js/photoswipe/photoswipe-lightbox.esm.min.js?v=${version}`)%>';
   import PhotoSwipe from '<%=url_for(`/linen-theme/js/photoswipe/photoswipe.esm.min.js?v=${version}`)%>';
-  import PhotoSwipeDynamicCaption from '<%=url_for(`/linen-theme/js/photoswipe/photoswipe-dynamic-caption-plugin.esm.js?v=${version}`)%>';
+  import PhotoSwipeDynamicCaption from '<%=url_for(`/linen-theme/custom/js/photoswipe-dynamic-caption-plugin.esm.js?v=${version}`)%>';
   let isPswpOpening = false;
   let hdrAssetsPrefix = '<%=hdrAssetsPrefix%>';
   const hiddenLivePhotoTriggers = new Map();

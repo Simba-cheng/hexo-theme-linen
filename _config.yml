@@ -1,10 +1,18 @@
 version: 1.0.0
 
+icon: /linen-theme/custom/img/favicon.svg
+logo:
+  src: /linen-theme/custom/img/logo.svg
+
 stylesheets:
 - /linen-theme/css/linen.css
+- /linen-theme/css/custom.css
 
 scripts:
 - /linen-theme/js/linen.js
+
+footer:
+  logo: /linen-theme/img/avatar.svg
 
 sass:
   outputStyle: compressed

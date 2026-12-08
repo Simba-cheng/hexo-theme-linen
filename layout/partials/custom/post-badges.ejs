@@ -1,0 +1,1 @@
+<% if ((typeof showRepost === 'undefined' || showRepost) && post.repost) { %><span class="repost-badge">转载</span><% } %><% if ((typeof showTravel === 'undefined' || showTravel) && post.travel_status) { %><span class="travel-badge travel-badge--<%=post.travel_status === '准备晃' ? 'plan' : 'done'%>"><%=post.travel_status%></span><% } %>

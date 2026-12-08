@@ -4,10 +4,12 @@ const seriesList = Array.from(new Set(site.posts.filter(item=>item.series).map(i
   name: seriesName,
   count: site.posts.filter(post=>post.series === seriesName).length
 }));
+const categoryPathMap = {};
+site.categories.forEach(category => { categoryPathMap[category.name] = category.path; });
 const categoriesList = Object.entries(site.posts.reduce((acc, post) => {
   (post?.categories || []).forEach(cat => acc[cat.name] = (acc[cat.name] || 0) + 1);
   return acc;
-}, {})).map(([name, count]) => ({ name, count }));
+}, {})).map(([name, count]) => ({ name, count, path: categoryPathMap[name] }));
 const archivesList = Object.entries(site.posts.filter(post=>!post?.hide?.archive).reduce((acc, post) => {
   const year = post.date.year();
   acc[year] = (acc[year] || 0) + 1;
@@ -24,7 +26,7 @@ const archivesList = Object.entries(site.posts.filter(post=>!post?.hide?.archive
       <ul class="archive-list">
         <% categoriesList.forEach(category => { %>
         <li class="archive-list-item">
-          <a class="archive-list-link" data-firstletter="<%=category.name.charAt(0)%>" href="<%=url_for(`/categories/${category.name}/`)%>">
+          <a class="archive-list-link" data-firstletter="<%=category.name.charAt(0)%>" href="<%=category.path ? url_for(`/${String(category.path).replace(/^\/+/, '')}`) : url_for(`/categories/${encodeURIComponent(category.name)}/`) %>">
             <%=category.name%>
             <span class="archive-list-count"><%=category.count%></span>
           </a>

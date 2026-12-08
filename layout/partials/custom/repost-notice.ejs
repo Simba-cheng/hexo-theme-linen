@@ -1,0 +1,13 @@
+<% if (page.repost) { %>
+  <div id="post-repost-notice">
+    <% if (page.repost_author && page.repost_url) { %>
+    本文转载自 <a href="<%= page.repost_url %>" target="_blank" rel="noopener"><%= page.repost_author %></a>
+    <% } else if (page.repost_author) { %>
+    本文转载自 <%= page.repost_author %>
+    <% } else if (page.repost_url) { %>
+    本文为转载文章，<a href="<%= page.repost_url %>" target="_blank" rel="noopener">原文链接</a>
+    <% } else { %>
+    本文为转载文章
+    <% } %>
+  </div>
+  <% } %>

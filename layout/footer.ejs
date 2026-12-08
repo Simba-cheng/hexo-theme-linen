@@ -2,7 +2,13 @@
   <div class="footerInner">
     <div class="footerTop">
       <div class="footerBrand">
-        <img src="<%=url_for('/linen-theme/img/avatar.svg')%>" class="footerLogo" alt="logo" />
+        <%
+          const footerLogoConfig = theme?.footer?.logo;
+          const footerLogoSrc = footerLogoConfig === false ? null : (footerLogoConfig || '/linen-theme/img/avatar.svg');
+        %>
+        <% if (footerLogoSrc) { %>
+        <img src="<%=url_for(footerLogoSrc)%>" class="footerLogo" alt="logo" />
+        <% } %>
         <% if (theme?.info?.site_desc) { %>
         <p class="footerDesc"><%= theme.info.site_desc %></p>
         <% } %>
