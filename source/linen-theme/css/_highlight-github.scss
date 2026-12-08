@@ -1,0 +1,102 @@
+/*!
+  Linen Editorial Syntax Highlighting
+  Warm paper (light) & warm charcoal (dark) palette driven by --linen-code-* custom properties
+*/
+@mixin highlight_github_theme {
+  color: var(--linen-code-text);
+  .doctag,
+  .keyword,
+  .meta .keyword,
+  .template-tag,
+  .template-variable,
+  .type,
+  .variable.language_ {
+    color: var(--linen-code-keyword);
+  }
+
+  .title,
+  .title.class_,
+  .title.class_.inherited__,
+  .title.function_ {
+    color: var(--linen-code-entity);
+  }
+
+  .attr,
+  .attribute,
+  .literal,
+  .meta,
+  .number,
+  .operator,
+  .variable,
+  .selector-attr,
+  .selector-class,
+  .selector-id {
+    color: var(--linen-code-constant);
+  }
+
+  .regexp,
+  .string,
+  .meta .string {
+    color: var(--linen-code-string);
+  }
+
+  .built_in,
+  .symbol {
+    color: var(--linen-code-variable);
+  }
+
+  .comment,
+  .code,
+  .formula {
+    color: var(--linen-code-comment);
+  }
+
+  .name,
+  .quote,
+  .selector-tag,
+  .selector-pseudo {
+    color: var(--linen-code-tag);
+  }
+
+  .subst {
+    color: var(--linen-code-text);
+  }
+
+  .section {
+    color: var(--linen-code-constant);
+    font-weight: bold;
+  }
+
+  .bullet {
+    color: var(--linen-code-bullet);
+  }
+
+  .emphasis {
+    color: var(--linen-code-text);
+    font-style: italic;
+  }
+
+  .strong {
+    color: var(--linen-code-text);
+    font-weight: bold;
+  }
+
+  .addition {
+    color: var(--linen-code-addition);
+    background-color: var(--linen-code-addition-bg);
+  }
+
+  .deletion {
+    color: var(--linen-code-deletion);
+    background-color: var(--linen-code-deletion-bg);
+  }
+
+  .char.escape_,
+  .link,
+  .params,
+  .property,
+  .punctuation,
+  .tag {
+    /* purposely ignored */
+  }
+}

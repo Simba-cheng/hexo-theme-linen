@@ -4,35 +4,77 @@ const version = theme.version;
 
 <% 
   var tocs = is_post() ? extractTocFromHtml(page.content) : null;
-  var series = is_post() ? site.posts.filter(item=>item.series && item.series === page?.series).sort('date', -1) : []
+  var series = is_post() ? site.posts.filter(item=>item.series && item.series === page?.series && !item?.hide?.archive).sort('date', -1) : []
   var seriesInfo = is_post() && page?.series ? getSeriesInfo(page.series) : {}
+  var searchConfig = theme?.search || config?.theme_config?.search || {};
+  var searchEnabled = Boolean(searchConfig?.enable ?? false);
+  var searchIndexPath = String(searchConfig?.path || 'linen-theme/search-index.json').replace(/^\/+/, '');
+  var rawColorScheme = String(theme?.colorScheme || config?.theme_config?.colorScheme || 'auto').trim().toLowerCase();
+  var colorScheme = (rawColorScheme === 'light' || rawColorScheme === 'dark') ? rawColorScheme : 'auto';
+  var postBreakout = is_post() ? getPostBreakoutConfig(page, seriesInfo) : { enable: false, proseWidth: '' };
+  var contentOuterClasses = [
+    is_post() ? 'post-outer' : (page.seriesInfo?.cover ? 'series-outer' : ''),
+    postBreakout.enable ? 'editorial-breakout' : ''
+  ].filter(Boolean).join(' ');
+  var contentOuterStyle = (postBreakout.enable && postBreakout.proseWidth)
+    ? `--linen-prose-width: ${postBreakout.proseWidth};`
+    : '';
 %>
 
 <!DOCTYPE html>
-<html lang="<%=page.language || config.language%>">
+<html lang="<%=page.language || config.language%>"<%- colorScheme !== 'auto' ? ` data-theme="${colorScheme}"` : '' %>>
 
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="viewport-fit=cover, width=device-width, initial-scale=1" />
-  <title><%=getPageTitle()%></title>
+  <meta name="color-scheme" content="<%= colorScheme === 'auto' ? 'light dark' : colorScheme %>" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("linen-theme-scheme");
+        if (saved === "light" || saved === "dark") {
+          document.documentElement.setAttribute("data-theme", saved);
+          var meta = document.querySelector('meta[name="color-scheme"]');
+          if (meta) meta.setAttribute("content", saved);
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <title><%=getPageTitle({ withSiteTitle: true })%></title>
   <link rel="icon" type="image/x-icon" href="<%=url_for(theme?.icon ?? '/linen-theme/favicon.svg')%>" />
+  <%
+    const headFeedDisabled = theme?.feed === false || config?.theme_config?.feed === false;
+    const headRssPath = headFeedDisabled ? '' : (config?.feed?.path || theme?.feed?.path || '/feed.xml');
+    const isAtomFeed = /\.atom$|atom\.xml$/i.test(String(headRssPath));
+  %>
+  <% if (headRssPath) { %>
+  <link rel="alternate" type="<%= isAtomFeed ? 'application/atom+xml' : 'application/rss+xml' %>" title="<%= config.title %>" href="<%= url_for(headRssPath) %>" />
+  <% } %>
   <meta name="referrer" content="no-referrer-when-downgrade" />
   <% if (page.hide && page.hide.seo) { %>
   <meta name="robots" content="noindex, nofollow">
   <% } %>
-  <meta name="description" content="<%=page?.excerpt||config?.description||''%>" />
-  <%-partial('partials/share-meta')%> <% if (theme.stylesheets !== undefined
+  <meta name="description" content="<%=getPageDescription()%>" />
+  <%-partial('partials/share-meta')%>
+  <% const latexCssUrl = getLatexCssUrl(body); %>
+  <% if (latexCssUrl) { %>
+  <link rel="stylesheet" href="<%=latexCssUrl%>" />
+  <% } %>
+  <% if (theme.stylesheets !== undefined
     && theme.stylesheets.length > 0) { %>
-  <% if (is_post()) { %>
+  <% if (is_post() || is_page()) { %>
+  <link rel="stylesheet" href="<%=url_for(`/linen-theme/css/post.css?v=${version}`)%>" />
+  <% if (typeof body === 'string' && /\b(?:shared-link|github-link|xhs-link|links-warp)\b/.test(body)) { %>
   <link rel="stylesheet" href="<%=url_for(`/linen-theme/css/linkcard.css?v=${version}`)%>" />
+  <% } %>
+  <% } else if (page.series) { %>
+  <link rel="stylesheet" href="<%=url_for(`/linen-theme/css/series.css?v=${version}`)%>" />
   <% } %>
   <!-- stylesheets list from _config.yml -->
   <% theme.stylesheets.forEach(url => { %>
   <link rel="stylesheet" href="<%=url_for(`${url}?v=${version}`)%>" />
   <% }); %> <% } %>
-  <% if (theme?.lazyload?.enable ?? true) { %>
-  <link rel="stylesheet" href="<%=url_for(`/linen-theme/css/lazyload.css?v=${version}`)%>" />
-  <% } %>
+  <noscript><link rel="stylesheet" href="<%=url_for(`/linen-theme/css/noscript.css?v=${version}`)%>" /></noscript>
   <% if (theme?.heads) { %>
   <% theme?.heads.forEach(head => { %>
   <%-head%>
@@ -46,13 +88,11 @@ const version = theme.version;
 </head>
 
 <body class="<%- is_post() ? 'is-post' : '' %>">
-  <div id=" "></div>
   <div id="page-top"></div>
+  <a class="skip-to-content" href="#content-inner"><%=__('common.skipToContent')%></a>
   <%-partial('partials/header', {
       hasTocs: page?.toc ?? (!!tocs?.length || page.layout === 'quotes' || page.layout === 'poem')
-    })%> <% if (is_post()) { %>
-  <div class="banner-bg"></div>
-  <% } %>
+    })%>
   <div id="safe-area-test" style="position: fixed; bottom: 0; height: env(safe-area-inset-bottom);"></div>
   <div class="page-body">
     <div class="side-content">
@@ -63,11 +103,11 @@ const version = theme.version;
         <div class="toc-items">
           <% tocs.forEach((toc, index) => { %>
           <div class="toc-item-wrap<%-index ===0 ? ' active': ''%>">
-            <a class="toc-item-link" data-id="<%-toc.id%>" href="#<%-toc.id%>"><%-toc.title%></a>
+            <a class="toc-item-link" data-id="<%=toc.id%>" href="#<%=toc.id%>"><%=toc.title%></a>
             <% if(toc?.children?.length) { %>
             <ul class="toc-sub-item-wrap">
               <% toc.children.forEach(subItem => { %>
-              <li><a class="toc-sub-item-link" data-id="<%-subItem.id%>" href="#<%-subItem.id%>"><%-subItem.title%></a></li>
+              <li><a class="toc-sub-item-link" data-id="<%=subItem.id%>" href="#<%=subItem.id%>"><%=subItem.title%></a></li>
               <% }); %>
             </ul>
             <% }; %>
@@ -80,7 +120,7 @@ const version = theme.version;
     <div class="side-content">
       <% if (series.length) { %>
       <div class="post-series">
-        <a class="series-title" href="<%=url_for(`/series/${page.series}/`)%>"><%=page.series%></a>
+        <a class="series-title" href="<%=url_for(`/series/${encodeURIComponent(page.series)}/`)%>"><%=page.series%></a>
         <div class="series-items">
           <%
           let currentSeriesYear = null;
@@ -94,16 +134,16 @@ const version = theme.version;
           <% if (showYearDivider) { %>
           <div class="series-year-divider<%-itemYear === page?.date?.year() ? ' active': ''%>"><%=itemYear%></div>
           <% } %>
-          <a class="series-item-link<%-item.source === page.source ? ' active': ''%>" href="<%=url_for(item.path)%>"><%-`${item.title}`%><% if (item.subTitle) { %><span class="sub-title"><%=item.subTitle%></span><% } %></a>
+          <a class="series-item-link<%-item.source === page.source ? ' active': ''%>" href="<%=url_for(item.path)%>"><%=item.title%><% if (item.subTitle) { %><span class="sub-title"><%=item.subTitle%></span><% } %></a>
           <% }); %>
           <% if(series.length > 50) { %>
-          <a class="series-item-link view-more" href="<%=url_for(`/series/${page.series}/`)%>"><%-`${__('common.total')} ${series.length} ${__('common.seriesPostCountShort')}`%></a>
+          <a class="series-item-link view-more" href="<%=url_for(`/series/${encodeURIComponent(page.series)}/`)%>"><%-`${__('common.total')} ${series.length} ${__('common.seriesPostCountShort')}`%></a>
           <% } %>
         </div>
       </div>
       <% } %>
     </div>
-    <div id="content-outer" class="<%= is_post() ? 'post-outer' : page.seriesInfo?.cover ? 'series-outer': '' %>">
+    <div id="content-outer" class="<%= contentOuterClasses %>"<%- contentOuterStyle ? ` style="${contentOuterStyle}"` : '' %>>
       <main id="content-inner" class="content-inner">
         <%- body %>
       </main>
@@ -112,27 +152,61 @@ const version = theme.version;
 
   <%-partial('footer')%>
   <div id="mask"></div>
-  <a id="back-to-top" href="# " title="back to top"></a>
-  <noscript id="noscript-styles"></noscript>
-  <% if(is_post() || page.layout === 'poem') { %>
+  <% if (searchEnabled) { %>
+  <div
+    id="search-modal"
+    class="search-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="search-modal-title"
+    data-index-url="<%=url_for(`/${searchIndexPath}?v=${version}`)%>"
+    data-site-root="<%=url_for('/')%>"
+    data-label-loading="<%=__('common.searchLoading')%>"
+    data-label-error="<%=__('common.searchError')%>"
+    data-label-empty="<%=__('common.searchNoResults')%>"
+    data-label-hint="<%=__('common.searchHint')%>"
+    hidden
+  >
+    <div class="search-dialog">
+      <div class="search-input-row">
+        <span class="search-input-icon" aria-hidden="true"></span>
+        <label id="search-modal-title" for="search-input" class="sr-only"><%=__('common.search')%></label>
+        <input
+          id="search-input"
+          class="search-input"
+          type="search"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="<%=__('common.searchPlaceholder')%>"
+        />
+        <button type="button" class="search-close" aria-label="<%=__('common.close')%>" title="<%=__('common.close')%>">Esc</button>
+      </div>
+      <div id="search-results" class="search-results" role="listbox"></div>
+    </div>
+  </div>
+  <% } %>
+  <a id="back-to-top" href="#page-top" title="<%=__('common.backToTop')%>" aria-label="<%=__('common.backToTop')%>"></a>
+  <% if ((is_post() && page?.toc !== false && tocs?.length) || page.layout === 'poem') { %>
   <script src="<%=url_for(`/linen-theme/js/toc.js?v=${version}`)%>" defer></script>
+  <% } %>
+  <% if (searchEnabled) { %>
+  <script src="<%=url_for(`/linen-theme/js/search.js?v=${version}`)%>" defer></script>
   <% } %>
   <% if (theme.scripts !== undefined && theme.scripts.length > 0) { %>
   <!-- scripts list from theme config.yml -->
   <% theme.scripts.forEach(url => { %>
-  <script src="<%=url_for(`${url}?v=${version}`)%>"></script>
+  <script src="<%=url_for(`${url}?v=${version}`)%>" defer></script>
   <% }); %>
   <% } %>
-  <% if (theme?.lazyload?.enable ?? true) { %>
-  <script src="<%=url_for(`/linen-theme/js/lazyload.js?v=${version}`)%>"></script>
-  <% } %>
-  <% if (page.hdrAssetsPrefix) { %>
-  <script>
-    var hdrAssetsPrefix = "<%-page.hdrAssetsPrefix%>"
-  </script>
+  <% if (is_post() || is_page()) { %>
+  <script src="<%=url_for(`/linen-theme/js/post.js?v=${version}`)%>" defer></script>
   <% } %>
   <% if (page.hdrSwitch) { %>
-  <script src="<%=url_for(`/linen-theme/js/hdr.js?v=${version}`)%>"></script>
+  <script
+    id="linen-hdr-script"
+    src="<%=url_for(`/linen-theme/js/hdr.js?v=${version}`)%>"
+    data-hdr-assets-prefix="<%=page.hdrAssetsPrefix || ''%>"
+  ></script>
   <% } %>
   <% if (theme?.appends?.length > 0) { %>
   <% theme.appends.forEach(appendItem => { %>

@@ -1,183 +1,225 @@
-document.addEventListener("DOMContentLoaded", () => {
-  const tocContainer = document.getElementById("toc");
-  if (!tocContainer) return;
+(function () {
+  "use strict";
 
-  const headers = [...document.querySelectorAll("h2, h3")];
-  if (headers.length === 0) return;
+  function initToc() {
+    const tocContainer = document.getElementById("toc");
+    if (!tocContainer || tocContainer.dataset.tocInitialized === "true") return;
+    tocContainer.dataset.tocInitialized = "true";
 
-  const toc = [];
-  let lastH2 = null;
-  let previousH2Id = null;
-  let previousH3Id = null;
-  let lastActiveH2Id = null;
-  let lastActiveH3Id = null;
+    const contentContainer =
+      document.getElementById("page-content") ||
+      document.getElementById("post") ||
+      document.body;
 
-  headers.forEach((header) => {
-    const title = header.textContent.trim();
-    const id = header.id || title.replace(/\s+/g, "-").toLowerCase();
+    const headerElements = Array.from(
+      contentContainer.querySelectorAll("h2:not(.hidden), h3:not(.hidden)"),
+    );
+    if (headerElements.length === 0) return;
 
-    if (header.tagName === "H2") {
-      lastH2 = {
-        title,
-        id,
-        active: false,
-        children: [],
-        visible: false,
-        passiveVisible: false,
-      };
-      toc.push(lastH2);
-    } else if (header.tagName === "H3" && lastH2) {
-      lastH2.children.push({
-        title,
-        id,
-        active: false,
-        visible: false,
-      });
+  // 1. Ensure every heading has a valid ID, filling in missing IDs in the DOM.
+  headerElements.forEach((header, index) => {
+    if (!header.id) {
+      const text = (header.textContent || "").trim();
+      header.id =
+        text.replace(/\s+/g, "-").toLowerCase() || `heading-${index}`;
     }
   });
 
-  const tocItems = (tocContainer.children[1] && tocContainer.children[1].children) || [];
-
-  const observer = new IntersectionObserver(
-    (entries) => {
-      entries.forEach((entry) => {
-        const id = entry.target.id;
-        const isVisible = !!entry.intersectionRatio;
-        toc.forEach((h2) => {
-          if (h2.id === id) {
-            h2.visible = isVisible;
-            if (isVisible) {
-              previousH2Id = h2.id;
-            }
-          }
-          h2.children.forEach((h3) => {
-            if (h3.id === id) {
-              h3.visible = isVisible;
-              if (isVisible) {
-                previousH3Id = h3.id;
-              }
-            }
-          });
-        });
-        toc.forEach((item) => {
-          item.passiveVisible =
-            (item.children || []).findIndex((h3) => h3.visible) !== -1;
-          if (item.passiveVisible) {
-            previousH2Id = item.id;
-          }
-        });
-      });
-
-      const activeH2Index = toc.findIndex(
-        (tocItem) => tocItem.passiveVisible || tocItem.visible,
-      );
-      toc.forEach((h2, h2Index) => {
-        h2.active = h2Index === activeH2Index;
-        if (h2Index === activeH2Index) {
-          const activeH3Index = (h2.children || []).findIndex(
-            (h3) => h3.visible,
-          );
-          h2.children.forEach((h3, h3Index) => {
-            h3.active = h3Index === activeH3Index;
-          });
-        } else {
-          h2.children.forEach((h3) => {
-            h3.active = false;
-          });
-        }
-      });
-
-      const activeH2 = toc.find((item) =>
-        typeof anchoringId !== "undefined" && anchoringId
-          ? item.id === anchoringId
-          : item.active,
-      );
-
-      let targetH2Id = null;
-      let targetH3Id = null;
-
-      if (activeH2) {
-        targetH2Id = activeH2.id;
-        const activeH3 = (activeH2.children || []).find((item) => item.active);
-        targetH3Id = activeH3 ? activeH3.id : null;
-      } else {
-        const isScrollingUp = window.scrollY < previousScrollY;
-        if (isScrollingUp) {
-          const previousH2Index = toc.findIndex((h2) => h2.id === previousH2Id);
-          const previousH3ParentIndex = toc.findIndex((h2) =>
-            h2 && h2.children && h2.children.find((h3) => h3.id === previousH3Id),
-          );
-          let targetH2Index = 0;
-          if (!previousH3Id || previousH3ParentIndex > previousH2Index) {
-            targetH2Index = previousH2Index - 1;
-          } else {
-            targetH2Index = previousH3ParentIndex;
-          }
-          const newActiveH2 = toc[targetH2Index];
-          if (newActiveH2) {
-            targetH2Id = newActiveH2.id;
-            let activeH3Index = (newActiveH2.children ? newActiveH2.children.length : 0) - 1;
-            if (newActiveH2.children && newActiveH2.children.find((h3) => h3.id === previousH3Id)) {
-              const previousH3Index = newActiveH2.children.findIndex(
-                (h3) => h3.id === previousH3Id,
-              );
-              activeH3Index =
-                previousH3Index - 1 > -1 ? previousH3Index - 1 : 0;
-            }
-            targetH3Id = (newActiveH2.children && newActiveH2.children[activeH3Index] && newActiveH2.children[activeH3Index].id) || null;
-          }
-        } else {
-          targetH2Id = previousH2Id;
-          targetH3Id = previousH3Id;
-        }
-      }
-
-      if (targetH2Id) {
-        if (lastActiveH2Id === targetH2Id && lastActiveH3Id === targetH3Id && !anchoringId) {
-          return;
-        }
-        lastActiveH2Id = targetH2Id;
-        lastActiveH3Id = targetH3Id;
-
-        if (activeH2 && activeH2.children && activeH2.children.every((h3) => !h3.active)) {
-          previousH3Id = null;
-        }
-
-        Array.from(tocItems).forEach((tocItem) => {
-          if (tocItem.children[0].dataset.id === targetH2Id) {
-            tocItem.className = "toc-item-wrap active";
-            tocItem.scrollIntoView({
-              block: "nearest",
-              inline: "nearest",
-            });
-          } else {
-            tocItem.className = "toc-item-wrap";
-          }
-          const subItems = tocItem.children[1];
-          if (subItems) {
-            Array.from(subItems.children || []).forEach((subItem) => {
-              if (subItem.children[0].dataset.id === targetH3Id) {
-                subItem.children[0].className = "toc-sub-item-link active";
-                subItem.children[0].scrollIntoView({
-                  block: "nearest",
-                  inline: "nearest",
-                });
-              } else {
-                subItem.children[0].className = "toc-sub-item-link";
-              }
-            });
-          }
-        });
-
-        if (anchoringId) {
-          anchoringId = null;
-        }
-      }
-    },
-    {
-      rootMargin: "0px",
-      threshold: [0, 1],
-    },
+  // 2. Parse the TOC DOM and build lookup maps.
+  const tocItemWraps = Array.from(
+    tocContainer.querySelectorAll(".toc-item-wrap"),
   );
-  headers.forEach((header) => observer.observe(header));
-});
+  const tocItemsMap = new Map(); // h2Id -> { wrap, link, subMap: Map(h3Id -> link) }
+  const h3ToH2Map = new Map(); // h3Id -> h2Id
+
+  tocItemWraps.forEach((wrap) => {
+    const h2Link = wrap.querySelector(".toc-item-link");
+    if (!h2Link) return;
+    const h2Id = h2Link.dataset.id;
+    if (!h2Id) return;
+
+    const subMap = new Map();
+    const subLinks = Array.from(wrap.querySelectorAll(".toc-sub-item-link"));
+    subLinks.forEach((subLink) => {
+      const h3Id = subLink.dataset.id;
+      if (h3Id) {
+        subMap.set(h3Id, subLink);
+        h3ToH2Map.set(h3Id, h2Id);
+      }
+    });
+
+    tocItemsMap.set(h2Id, {
+      wrap,
+      link: h2Link,
+      subMap,
+    });
+  });
+
+  // 3. Build the ordered list of content headings.
+  let currentH2Id = null;
+  const headers = headerElements.map((header) => {
+    const isH2 = header.tagName === "H2";
+    if (isH2) {
+      currentH2Id = header.id;
+    }
+    return {
+      id: header.id,
+      isH2,
+      h2Id: isH2 ? header.id : h3ToH2Map.get(header.id) || currentH2Id,
+      element: header,
+    };
+  });
+
+  // Offset used to account for the fixed top navigation bar.
+  const TOP_OFFSET = 80;
+
+  let lastActiveH2Id = null;
+  let lastActiveH3Id = null;
+
+  // Keep the active TOC item visible without affecting the page scroll position.
+  function scrollIntoTocView(element) {
+    if (!element || !tocContainer) return;
+    const containerRect = tocContainer.getBoundingClientRect();
+    const elementRect = element.getBoundingClientRect();
+
+    if (elementRect.top < containerRect.top) {
+      tocContainer.scrollTop -= containerRect.top - elementRect.top + 20;
+    } else if (elementRect.bottom > containerRect.bottom) {
+      tocContainer.scrollTop += elementRect.bottom - containerRect.bottom + 20;
+    }
+  }
+
+  // 5. Determine the currently active H2 / H3.
+  function determineActive() {
+    // At the bottom of the page, the last heading may not reach the top trigger
+    // line. In that case, the last heading represents the current section.
+    const scrollElement = document.scrollingElement || document.documentElement;
+    const isAtBottom =
+      window.scrollY + window.innerHeight >= scrollElement.scrollHeight - 1;
+    if (isAtBottom) {
+      const lastHeader = headers[headers.length - 1];
+      if (lastHeader) {
+        return lastHeader.isH2
+          ? { h2Id: lastHeader.id, h3Id: null }
+          : { h2Id: lastHeader.h2Id, h3Id: lastHeader.id };
+      }
+    }
+
+    // Find the last heading above the viewport trigger line (top <= TOP_OFFSET).
+    let activeHeading = null;
+    for (let i = 0; i < headers.length; i++) {
+      const header = headers[i];
+      const rect = header.element.getBoundingClientRect();
+      if (rect.top <= TOP_OFFSET) {
+        activeHeading = header;
+      } else {
+        break;
+      }
+    }
+
+    // If no heading has reached the trigger line, activate the first H2.
+    if (!activeHeading) {
+      const firstH2 = headers.find((h) => h.isH2);
+      return {
+        h2Id: firstH2 ? firstH2.id : null,
+        h3Id: null,
+      };
+    }
+
+    if (activeHeading.isH2) {
+      return {
+        h2Id: activeHeading.id,
+        h3Id: null,
+      };
+    }
+
+    return {
+      h2Id: activeHeading.h2Id,
+      h3Id: activeHeading.id,
+    };
+  }
+
+  // 6. Apply the active state to the TOC DOM.
+  function isTocVisible() {
+    return window.innerWidth >= 1440 || tocContainer.classList.contains("visible");
+  }
+
+  function updateActive(force) {
+    if (!force && !isTocVisible()) {
+      return;
+    }
+
+    const { h2Id, h3Id } = determineActive();
+
+    if (!force && lastActiveH2Id === h2Id && lastActiveH3Id === h3Id) {
+      return;
+    }
+
+    lastActiveH2Id = h2Id;
+    lastActiveH3Id = h3Id;
+
+    let targetElementToScroll = null;
+
+    tocItemsMap.forEach((item, currentH2Id) => {
+      const isH2Active = currentH2Id === h2Id;
+      if (isH2Active) {
+        item.wrap.classList.add("active");
+        targetElementToScroll = item.wrap;
+      } else {
+        item.wrap.classList.remove("active");
+      }
+
+      // Match H3 items only within the active H2 to prevent cross-section residue.
+      item.subMap.forEach((subLink, currentH3Id) => {
+        if (isH2Active && currentH3Id === h3Id) {
+          subLink.classList.add("active");
+          targetElementToScroll = subLink;
+        } else {
+          subLink.classList.remove("active");
+        }
+      });
+    });
+
+    if (targetElementToScroll) {
+      scrollIntoTocView(targetElementToScroll);
+    }
+  }
+
+  // 7. Throttle scroll updates with requestAnimationFrame.
+  let isTicking = false;
+  function requestUpdate() {
+    if (isTicking) return;
+    isTicking = true;
+    window.requestAnimationFrame(() => {
+      updateActive();
+      isTicking = false;
+    });
+  }
+
+  // 8. Listen for viewport changes and scrolling.
+  window.addEventListener("scroll", requestUpdate, { passive: true });
+  window.addEventListener("resize", requestUpdate, { passive: true });
+
+  // Sync immediately when the mobile TOC drawer opens.
+  if (typeof MutationObserver === "function") {
+    const drawerObserver = new MutationObserver(() => {
+      if (tocContainer.classList.contains("visible")) {
+        updateActive(true);
+      }
+    });
+    drawerObserver.observe(tocContainer, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
+  }
+
+  // Run once on initialization.
+  updateActive();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initToc);
+  } else {
+    initToc();
+  }
+})();

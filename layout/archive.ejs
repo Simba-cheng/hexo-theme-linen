@@ -1,32 +1,56 @@
 <%
-const tagsList = list_tags({ show_count: false });
-const seriesList = Array.from(new Set(site.posts.filter(item=>item.series).map(item=>item.series))).map(seriesName=>({
+const visiblePosts = site.posts.filter(post => !post?.hide?.archive);
+const visibleTags = site.tags && typeof site.tags.toArray === 'function'
+  ? site.tags.toArray()
+      .map(tag => ({
+        name: tag.name,
+        path: tag.path,
+        count: tag.posts ? tag.posts.filter(post => !post?.hide?.archive).length : tag.length
+      }))
+      .filter(tag => tag.count > 0)
+      .sort((a, b) => String(a.name).localeCompare(String(b.name)))
+  : null;
+const tagsList = visibleTags ? '' : list_tags({ show_count: false });
+const seriesList = Array.from(new Set(visiblePosts.filter(item=>item.series).map(item=>item.series))).map(seriesName=>({
   name: seriesName,
-  count: site.posts.filter(post=>post.series === seriesName).length
+  count: visiblePosts.filter(post=>post.series === seriesName).length
 }));
-const categoryPathMap = {};
-site.categories.forEach(category => { categoryPathMap[category.name] = category.path; });
-const categoriesList = Object.entries(site.posts.reduce((acc, post) => {
-  (post?.categories || []).forEach(cat => acc[cat.name] = (acc[cat.name] || 0) + 1);
-  return acc;
-}, {})).map(([name, count]) => ({ name, count, path: categoryPathMap[name] }));
-const archivesList = Object.entries(site.posts.filter(post=>!post?.hide?.archive).reduce((acc, post) => {
+const categoriesList = site.categories && typeof site.categories.toArray === 'function'
+  ? site.categories.toArray()
+      .map(cat => ({
+        name: cat.name,
+        path: cat.path,
+        count: cat.posts ? cat.posts.filter(post => !post?.hide?.archive).length : cat.length
+      }))
+      .filter(cat => cat.count > 0)
+  : Object.entries(visiblePosts.reduce((acc, post) => {
+      (post?.categories || []).forEach(cat => acc[cat.name] = (acc[cat.name] || 0) + 1);
+      return acc;
+    }, {})).map(([name, count]) => ({ name, path: '', count }));
+const archivesList = Object.entries(visiblePosts.reduce((acc, post) => {
   const year = post.date.year();
   acc[year] = (acc[year] || 0) + 1;
   return acc;
-}, {})).map(([name, count]) => ({ year: name, name: name.startsWith('1970') ? '__' : name, count })).reverse();
+}, {}))
+  .map(([name, count]) => ({ year: name, name: name.startsWith('1970') ? '__' : name, count }))
+  .sort((a, b) => Number(b.year) - Number(a.year));
 %>
 
 <% if (is_year() === false) { %>
 <div id="archive">
+  <h1 class="sr-only"><%=__('common.archives')%></h1>
   <div class="two-columns">
     <% if(categoriesList.length) {%>
       <aside>
       <h2 id="categories"><%=__('common.categories')%></h2>
       <ul class="archive-list">
-        <% categoriesList.forEach(category => { %>
+        <% categoriesList.forEach(category => {
+          const categoryHref = category.path
+            ? url_for(`/${String(category.path).replace(/^\/+/, '')}`)
+            : url_for(`/categories/${encodeURIComponent(category.name)}/`);
+        %>
         <li class="archive-list-item">
-          <a class="archive-list-link" data-firstletter="<%=category.name.charAt(0)%>" href="<%=category.path ? url_for(`/${String(category.path).replace(/^\/+/, '')}`) : url_for(`/categories/${encodeURIComponent(category.name)}/`) %>">
+          <a class="archive-list-link" data-firstletter="<%=category.name.charAt(0)%>" href="<%=categoryHref%>">
             <%=category.name%>
             <span class="archive-list-count"><%=category.count%></span>
           </a>
@@ -59,7 +83,7 @@ const archivesList = Object.entries(site.posts.filter(post=>!post?.hide?.archive
     <ul class="archive-list">
       <% seriesList.forEach(series => { %>
       <li class="archive-list-item">
-        <a class="archive-list-link" data-firstletter="<%=series.name.charAt(0)%>" href="<%=url_for(`/series/${series.name}/`)%>">
+        <a class="archive-list-link" data-firstletter="<%=series.name.charAt(0)%>" href="<%=url_for(`/series/${encodeURIComponent(series.name)}/`)%>">
           <%=series.name%>
           <span class="archive-list-count"><%=series.count%></span>
         </a>
@@ -69,12 +93,24 @@ const archivesList = Object.entries(site.posts.filter(post=>!post?.hide?.archive
   </aside>
   <% } %>
 
-  <% if(tagsList.length) { %>
+  <% if((visibleTags && visibleTags.length) || tagsList.length) { %>
   <br>
   <aside>
     <h2 id="tags"><%=__('common.tags')%></h2>
     <div class="tag-list-wrap">
-      <% if (tagsList !== "") { %>
+      <% if (visibleTags) { %>
+      <ul class="tag-list">
+        <% visibleTags.forEach(tag => {
+          const tagHref = tag.path
+            ? url_for(`/${String(tag.path).replace(/^\/+/, '')}`)
+            : url_for(`/tags/${encodeURIComponent(tag.name)}/`);
+        %>
+        <li class="tag-list-item">
+          <a class="tag-list-link" href="<%=tagHref%>"><%=tag.name%></a>
+        </li>
+        <% }) %>
+      </ul>
+      <% } else if (tagsList !== "") { %>
       <%-tagsList%>
       <% } %>
     </div>
@@ -83,12 +119,32 @@ const archivesList = Object.entries(site.posts.filter(post=>!post?.hide?.archive
 
 </div>
 <% } else { %>
-<h1 id="archieve-h1"><%=page.year.toString().startsWith('1970') ? '__' : (page.month ? page.month + '/'  : '') + page.year%></h1>
+<%
+const archiveTitle = page.year.toString().startsWith('1970') ? '__' : (page.month ? page.month + '/' : '') + page.year;
+const archivePosts = site.posts.filter(post => {
+  if (post?.hide?.archive || !post?.date) return false;
+  if (post.date.year() !== Number(page.year)) return false;
+  if (page.month && post.date.month() + 1 !== Number(page.month)) return false;
+  return true;
+});
+%>
+<%-partial('partials/taxonomy-header', {
+  type: 'archive',
+  title: archiveTitle,
+  count: archivePosts.length,
+  yearRange: '',
+  description: '',
+  kindLabel: __('common.archives'),
+  kindUrl: url_for('/archives/#archives')
+})%>
 <div class="posts-info-layout">
   <div class="posts-wrap">
     <%-partial('partials/recent-posts', { showHidden: true })%>
     <%-partial('partials/paginator')%>
   </div>
-  <div class="info-wrap"><%-partial('partials/site-info')%></div>
+  <div class="info-wrap">
+    <%-partial('partials/site-info')%>
+    <%-partial('partials/taxonomy-sidebar', { type: 'archive', items: archivesList, current: page.year })%>
+  </div>
 </div>
 <% } %>

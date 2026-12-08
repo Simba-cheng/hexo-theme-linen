@@ -7,22 +7,46 @@
     if(post){ topPosts.push(post) } 
   }) 
   topPosts = getFirstFour(topPosts);
+  const decodeExcerpt = (raw) => {
+    const stripped = typeof strip_html === 'function'
+      ? strip_html(raw || '')
+      : String(raw || '').replace(/<[^>]+>/g, '');
+    const decoded = typeof decodeHtmlEntities === 'function'
+      ? decodeHtmlEntities(stripped)
+      : stripped;
+    return decoded.trim();
+  };
 %>
+<% if (topPosts.length > 0) { %>
 <div id="top-posts">
-  <% topPosts.forEach(post => { %>
+  <% topPosts.forEach((post, index) => {
+      const coverImg = post.thumbnail || post.cover;
+      const excerptText = decodeExcerpt(post?.excerpt);
+      const hasValidDate = Boolean(
+        post?.date && (typeof date !== 'function' || !date(post.date).startsWith('1970'))
+      );
+      const dateAttr = hasValidDate && typeof post.date.toJSON === 'function' ? post.date.toJSON() : '';
+  %>
   <a class="post-item" href="<%=url_for(post.path)%>">
     <div class="item-body">
-      <%# CUSTOM MODIFICATION: 使用 getAssetPath 替代 url_for，支持文章同目录资源路径 %>
+      <% if (coverImg) { %>
       <div class="cover-img">
-        <img src="<%=getAssetPath(post.thumbnail || post.cover, post)%>" alt="" />
+        <% if (index === 0) { %>
+        <img src="<%= typeof getAssetPath === 'function' ? getAssetPath(coverImg, post) : url_for(coverImg) %>" alt="" fetchpriority="high" />
+        <% } else { %>
+        <img src="<%= typeof getAssetPath === 'function' ? getAssetPath(coverImg, post) : url_for(coverImg) %>" alt="" loading="lazy" />
+        <% } %>
       </div>
+      <% } %>
       <div class="title-excerpt">
         <div class="title"><%=post.title%><% if (post.subTitle) { %><span class="sub-title"><%=post.subTitle%></span><% } %><%- partial('partials/custom/post-badges', { post: post }) %></div>
-        <div class="excerpt"><%=post?.excerpt||''%></div>
+        <div class="excerpt"><%=excerptText%></div>
         <div class="post-meta">
-          <time class="date" datetime="<%=post.date.toJSON()%>">
+          <% if (hasValidDate) { %>
+          <time class="date"<%- dateAttr ? ` datetime="${dateAttr}"` : '' %>>
             <%=getPostDate(post)%>
           </time>
+          <% } %>
           <span class="categories">
             <% (post?.categories || []).forEach(category => { %>
             <span class="category-item"><%=category.name%></span>
@@ -35,3 +59,4 @@
   </a>
   <% }); %>
 </div>
+<% } %>

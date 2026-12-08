@@ -8,8 +8,9 @@ merges only need to reconcile a small number of hooks.
 
 - `scripts/custom/helpers.js`: `getAssetPath` and `getCoverRatioStyle`
 - `layout/partials/custom/`: badges, repost notice, quotes/poem TOC
-- `source/linen-theme/css/custom.scss`: all personal CSS moved out of `linen.scss`
-- `source/linen-theme/custom/`: custom branding and PhotoSwipe caption assets
+- `source/linen-theme/css/custom.scss`: personal CSS loaded as `custom.css`
+- `source/linen-theme/custom/img/`: custom favicon and header logo
+- `source/linen-theme/custom/js/`: custom PhotoSwipe dynamic-caption plugin
 - Custom page layouts: `layout/poem.ejs`, `layout/quotes.ejs`, `layout/travel.ejs`
 - Standalone scripts: `scripts/asset-path-fix.js`, `scripts/live-photo.js`,
   `scripts/timeline.js`
@@ -18,26 +19,15 @@ merges only need to reconcile a small number of hooks.
 
 Keep these edits as small as possible:
 
-- `layout/layout.ejs`: includes the custom quotes/poem TOC partial
-- `layout/post.ejs`: cover ratio helper, asset path helper, custom partials,
-  PhotoSwipe caption settings/imports
+- `layout/layout.ejs`: custom TOC partial and quotes/poem TOC visibility
+- `layout/post.ejs`: cover ratio helper, asset path helper, custom partials
 - `layout/series.ejs`: cover ratio helper
 - `layout/partials/post-item.ejs`: asset path helper and badge partial
 - `layout/partials/top-posts.ejs`: asset path helper and badge partial
 - `layout/partials/related-posts.ejs`: asset path helper
-- `layout/footer.ejs`: configurable footer logo
 - `_config.yml`: custom stylesheet, icon/logo/footer-logo config
-
-## Remaining vendor patches
-
-These are small behavior patches against upstream implementation files. They
-should be reviewed again whenever upstream changes the same area:
-
-- `source/linen-theme/js/linen.js`: copy-to-clipboard text argument fix
-- `source/linen-theme/css/lazyload.css`: loading/error asset paths and placeholder behavior
-
-PhotoSwipe caption behavior is isolated under `source/linen-theme/custom/` and
-loaded from `layout/post.ejs`.
+- `assets/vendor/photoswipe/photoswipe-init.js`: forces caption type to
+  `below` and imports the custom caption plugin
 
 ## Front matter contract
 

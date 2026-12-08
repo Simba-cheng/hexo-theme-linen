@@ -1,0 +1,186 @@
+@use "../vars.scss" as *;
+
+details:not(.maplibregl-ctrl-attrib) {
+  border-radius: $radiusMd;
+  border: 1px solid $borderSubtle;
+  margin-bottom: 0.75em;
+  overflow: hidden;
+  p {
+    margin-left: 12px;
+    margin-right: 12px;
+    &:first-of-type {
+      margin-top: 0.6em;
+    }
+    &:last-of-type {
+      margin-bottom: 0;
+    }
+  }
+  summary {
+    border-radius: 0;
+    list-style: none;
+    cursor: pointer;
+    position: relative;
+    padding: 7px 10px 7px calc(1.3em + 10px);
+    background-color: $surface;
+    font-weight: 500;
+    transition: background-color 180ms $easeOut;
+
+    &:hover {
+      background-color: $surfaceAlt;
+    }
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    &::before {
+      content: "";
+      position: absolute;
+      left: 8px;
+      top: 50%;
+      transform: translateY(-50%);
+      transition: transform 0.2s $easeOut;
+      width: 1em;
+      height: 1em;
+      background-color: $metaText;
+      -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 18l6-6-6-6'/%3E%3C/svg%3E") no-repeat center / contain;
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 18l6-6-6-6'/%3E%3C/svg%3E") no-repeat center / contain;
+    }
+  }
+
+  &[open] {
+    padding-bottom: 0.65em;
+    background-color: $bg;
+    summary {
+      margin-bottom: 4px;
+      border-bottom: 1px solid $borderSubtle;
+      &::before {
+        transform: translateY(-50%) rotate(90deg);
+      }
+    }
+  }
+}
+
+ul {
+  li {
+    &::marker {
+      color: $grayb;
+    }
+  }
+}
+
+.katex {
+  font-size: 1.08em;
+}
+
+.katex-display {
+  margin: 1.1em 0;
+  padding: 0.35em 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+
+.post-item .excerpt .katex-display {
+  margin: 0.5em 0;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.not-found {
+  max-width: 540px;
+  margin: clamp(48px, 10vh, 110px) auto;
+  padding: 0 12px;
+  text-align: center;
+
+  .not-found-code {
+    @include sourceSerifFont;
+    font-size: clamp(64px, 12vw, 108px);
+    line-height: 1;
+    font-weight: 400;
+    letter-spacing: -0.04em;
+    color: $accent;
+    opacity: 0.72;
+    margin-bottom: 14px;
+  }
+
+  .not-found-title {
+    @include sourceSerifFont;
+    font-size: clamp(22px, 3vw, 28px);
+    line-height: 1.35;
+    font-weight: 700;
+    color: $darkText;
+    margin: 0 0 12px;
+  }
+
+  .not-found-desc {
+    font-size: 15px;
+    line-height: 1.7;
+    color: $grayerText;
+    margin: 0 0 28px;
+  }
+
+  .not-found-actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px;
+  }
+
+  .not-found-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 9px 20px;
+    border-radius: $radiusMd;
+    border: 1px solid $borderColor;
+    background-color: $bgElevated;
+    color: $darkText;
+    font-size: 14px;
+    font-weight: 500;
+    text-decoration: none;
+    transition:
+      background-color 180ms $easeOut,
+      border-color 180ms $easeOut,
+      color 180ms $easeOut;
+
+    &:hover {
+      background-color: $surface;
+      border-color: $borderStrong;
+    }
+
+    &.primary {
+      background-color: $accent;
+      border-color: $accent;
+      color: $onAccent;
+
+      &:hover {
+        background-color: $accentDark;
+        border-color: $accentDark;
+      }
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

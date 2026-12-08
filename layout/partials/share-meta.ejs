@@ -1,10 +1,86 @@
 <% 
 var pageTitle = getPageTitle();
+var canonicalUrl = full_url_for(page.path).replace(/\/index\.html$/, '/');
+var pageDescription = typeof getPageDescription === 'function'
+  ? getPageDescription()
+  : String(page?.description || page?.seriesInfo?.description || page?.excerpt || config?.description || '')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+var ogImageRaw = page.seriesInfo?.cover || page.ogImage || page.cover || theme?.info?.siteCardBg || '';
+var ogImage = ogImageRaw ? full_url_for(ogImageRaw) : '';
 %>
-<meta property="og:type" content="blog">
+<link rel="canonical" href="<%=canonicalUrl%>">
+<meta property="og:type" content="<%= is_post() ? 'article' : 'website' %>">
 <meta property="og:title" content="<%=pageTitle%>">
-<meta property="og:url" content="<%=url_for(page.path)%>">
+<meta property="og:url" content="<%=canonicalUrl%>">
 <meta property="og:site_name" content="<%=config.title%>">
-<meta property="og:description" content="<%=page?.seriesInfo?.description||page.excerpt||''%>">
+<meta property="og:description" content="<%=pageDescription%>">
 <meta property="og:locale" content="<%=page.language||config.language%>">
-<meta property="og:image" content="<%=url_for(page.seriesInfo?.cover||page.ogImage||page.cover||theme?.info?.siteCardBg||'')%>">
+<% if (ogImage) { %>
+<meta property="og:image" content="<%=ogImage%>">
+<% } %>
+<meta name="twitter:card" content="<%= ogImage ? 'summary_large_image' : 'summary' %>">
+<meta name="twitter:title" content="<%=pageTitle%>">
+<meta name="twitter:description" content="<%=pageDescription%>">
+<% if (ogImage) { %>
+<meta name="twitter:image" content="<%=ogImage%>">
+<% } %>
+<%
+var toIsoDate = function (d) {
+  if (!d) return '';
+  if (typeof d.toISOString === 'function') {
+    var iso = d.toISOString();
+    return iso && !iso.startsWith('1970') ? iso : '';
+  }
+  var parsed = new Date(d);
+  if (Number.isNaN(parsed.getTime())) return '';
+  var parsedIso = parsed.toISOString();
+  return !parsedIso.startsWith('1970') ? parsedIso : '';
+};
+var jsonLd = null;
+var siteRootUrl = full_url_for('/').replace(/\/index\.html$/, '/');
+var authorName = config.author || config.title || '';
+if (is_post()) {
+  var datePublished = toIsoDate(page.date);
+  var frontMatterMatch = typeof page.raw === 'string'
+    ? page.raw.match(/^(?:---\r?\n)?([\s\S]*?)\r?\n---(?:\r?\n|$)/)
+    : null;
+  var hasExplicitUpdated = typeof page.raw === 'string'
+    ? Boolean(frontMatterMatch && /(?:^|\r?\n)updated\s*:/m.test(frontMatterMatch[1]))
+    : Boolean(page.updated);
+  var dateModified = (hasExplicitUpdated ? toIsoDate(page.updated) : '') || datePublished;
+  var postTags = (page?.tags?.data || []).map(function (t) { return t?.name; }).filter(Boolean);
+  jsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'BlogPosting',
+    headline: pageTitle,
+    description: pageDescription,
+    url: canonicalUrl,
+    mainEntityOfPage: { '@type': 'WebPage', '@id': canonicalUrl },
+    inLanguage: page.language || config.language || 'en',
+  };
+  if (datePublished) jsonLd.datePublished = datePublished;
+  if (dateModified) jsonLd.dateModified = dateModified;
+  if (authorName) {
+    jsonLd.author = { '@type': 'Person', name: authorName };
+  }
+  if (ogImage) jsonLd.image = [ogImage];
+  if (postTags.length) jsonLd.keywords = postTags.join(', ');
+} else if (typeof is_home === 'function' && is_home() && (typeof is_home_first_page !== 'function' || is_home_first_page())) {
+  jsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: config.title || pageTitle,
+    url: siteRootUrl,
+    description: pageDescription,
+    inLanguage: config.language || 'en',
+  };
+  if (authorName) {
+    jsonLd.author = { '@type': 'Person', name: authorName };
+  }
+}
+%>
+<% if (jsonLd) { %>
+<script type="application/ld+json"><%- JSON.stringify(jsonLd).replace(/<\//g, '<\\/') %></script>
+<% } %>

@@ -1,29 +1,35 @@
 <% if (page.cover) { %>
 <div class="post-cover-img-wrap">
-  <div class="post-cover-img-placeholder"<%- getCoverRatioStyle(page.coverRatio) %>></div>
+  <div class="post-cover-img-placeholder"<%- typeof getCoverRatioStyle === 'function' ? getCoverRatioStyle(page.coverRatio) : '' %>></div>
   <div class="post-cover-img-placeholder-after"></div>
+  <img id="postCoverImg" class="cover-img" src="<%= typeof getAssetPath === 'function' ? getAssetPath(page.cover, page) : url_for(page.cover) %>" alt="" fetchpriority="high" />
   <script>
-    const coverImgStartTime = performance.now();
-    setTimeout(() => {
-      const postCoverImg = document.getElementById('postCoverImg');
-      if (postCoverImg && (!postCoverImg.classList.contains('loaded') || postCoverImg.classList.contains('cached'))) {
-        postCoverImg.classList.add('loading')
+    (function () {
+      var img = document.getElementById('postCoverImg');
+      if (!img) return;
+      var now = typeof performance !== 'undefined' && performance.now ? function () { return performance.now(); } : Date.now;
+      var start = now();
+      var finish = function (isError) {
+        img.classList.remove('loading');
+        if (!isError) img.classList.add(now() - start > 300 ? 'loaded' : 'cached');
+      };
+      if (img.complete) {
+        finish(img.naturalWidth === 0);
+        return;
       }
-    }, 100);
-
-    function onPostCoverImgLoaded(img) {
-      if (performance.now() - coverImgStartTime > 300) {
-        img.classList.add('loaded')
-      } else {
-        img.classList.add('cached')
-      }
-    }
+      var timer = setTimeout(function () {
+        if (!img.classList.contains('loaded') && !img.classList.contains('cached')) {
+          img.classList.add('loading');
+        }
+      }, 100);
+      img.addEventListener('load', function () { clearTimeout(timer); finish(false); }, { once: true });
+      img.addEventListener('error', function () { clearTimeout(timer); finish(true); }, { once: true });
+    })();
   </script>
-  <img id="postCoverImg" class="cover-img" src="<%=getAssetPath(page.cover, page)%>" alt="" onload="onPostCoverImgLoaded(this)" />
   <% if(page.coverInfo) { %>
   <div class="cover-info">
     <% if(page.coverInfo.url) { %>
-    <a class="copyright link" href="<%=page.coverInfo.url%>" target="_blank">
+    <a class="copyright link" href="<%=page.coverInfo.url%>" target="_blank" rel="noopener noreferrer">
       <% } else { %>
       <div class="copyright">
         <% } %>
@@ -39,7 +45,8 @@
 </div>
 <% } %>
 
-<article id="post" class="article">
+<% const postLayoutStyle = getPostLayoutStyle(page); %>
+<article id="post" class="article layout-style-<%= postLayoutStyle %><%= postLayoutStyle === 'journal' ? ' travel-post' : '' %>">
   <h1 class="post-title"><%=page.title%><% if (page.subTitle) { %><span class="sub-title"><%=page.subTitle%></span><% } %><%- partial('partials/custom/post-badges', { post: page, showRepost: false }) %></h1>
   <div class="post-meta">
     <% if (page.date && !date(page.date).startsWith('1970')) { %>
@@ -55,39 +62,61 @@
       </div>
     <% } %>
     <div class="read-time"><%-partial('partials/words', { post: page, count: page?.readTime?.count ?? true, readTime: true })%></div>
-    <div class="page-pv"><%=__('common.reads')%><span id="busuanzi_value_page_pv"></span></div>
     <% if (page.appendRawMarkdown) { %>
-      <div id="content-switch" data-rawcontentlabel="<%-__('common.switchTo')+__('common.rawMarkdownContent')%>" data-renderedcontentlabel="<%-__('common.switchTo')+__('common.renderedContent')%>"><%-__('common.switchTo')+__('common.rawMarkdownContent')%></div>
+      <div id="content-switch" role="button" tabindex="0" data-rawcontentlabel="<%-__('common.switchTo')+__('common.rawMarkdownContent')%>" data-renderedcontentlabel="<%-__('common.switchTo')+__('common.renderedContent')%>"><%-__('common.switchTo')+__('common.rawMarkdownContent')%></div>
     <% } %>
   </div>
-  <% if (page.ageWarning && (Date.now() - new Date(page.date).getTime()) > 180 * 1000 * 60 * 60 * 24) { %>
-    <div id="post-age-warning"><%-__('common.age_notice')%></div>
+  <% if (page.ageWarning && page.date && !date(page.date).startsWith('1970')) {
+    const postTimestamp = new Date(page.date).getTime();
+    const buildDiffDays = Number.isFinite(postTimestamp) ? Math.floor((Date.now() - postTimestamp) / 86400000) : 0;
+    const isAlreadyAged = buildDiffDays > 180;
+    const ageNoticeHtml = isAlreadyAged
+      ? String(__('common.age_notice')).replace(/(<span\b[^>]*class=['"][^'"]*\bdays-value\b[^'"]*['"][^>]*>)(<\/span>)/i, `$1${buildDiffDays}$2`)
+      : __('common.age_notice');
+  %>
+    <div id="post-age-warning"<%- isAlreadyAged ? '' : ' style="display: none;"' %>><%-ageNoticeHtml%></div>
+    <% if (Number.isFinite(postTimestamp)) { %>
+    <script>
+      (function () {
+        var el = document.getElementById('post-age-warning');
+        if (!el) return;
+        var d = Math.floor((Date.now() - <%= postTimestamp %>) / 86400000);
+        if (d > 180) {
+          var s = el.querySelector('.days-value');
+          if (s) s.textContent = d;
+          el.style.display = '';
+        } else {
+          el.style.display = 'none';
+        }
+      })();
+    </script>
+    <% } %>
   <% } %>
   <%- partial('partials/custom/repost-notice', { page: page }) %>
-  <div id="page-content"><%-page.content%></div>
+  <div id="page-content"><%- renderTravelRoutes(page.content, page) %></div>
   <div id="page-content-end"></div>
   <div class="tags">
-    <% page.tags.forEach(tag => { %>
+    <% (page.tags || []).forEach(tag => { %>
     <a class="tag-item" href="<%=url_for(`/${tag.path}`)%>"><%=tag.name%></a>
     <% }); %>
   </div>
 </article>
 
-<% if (!page?.series) { %>
+<% if (!page?.series && (page.prev || page.next)) { %>
 <div class="post-nav-wrap">
   <div class="post-nav">
     <% if (page.prev) { %>
-    <a class="post-nav-item prev" target="_self" href="<%= url_for(page.prev.path) %>"><span class="item-link"><%= page.prev.title %></span><% if (page.prev.subTitle) { %><span class="sub-title"><%=page.prev.subTitle%></span><% } %><span class="nav-indicator-text"><%=__('common.prevPost')%></span></a>
+    <a class="post-nav-item prev" target="_self" href="<%= url_for(page.prev.path) %>"><span class="nav-indicator-text"><%=__('common.prevPost')%></span><span class="post-nav-title"><span class="item-link"><%= page.prev.title %></span><% if (page.prev.subTitle) { %><span class="sub-title"><%=page.prev.subTitle%></span><% } %></span></a>
     <% } %>
     <% if (page.next) { %>
-    <a class="post-nav-item next" target="_self" href="<%= url_for(page.next.path) %>"><span class="item-link"><%= page.next.title %></span><% if (page.next.subTitle) { %><span class="sub-title"><%=page.next.subTitle%></span><% } %><span class="nav-indicator-text"><%=__('common.nextPost')%></a>
+    <a class="post-nav-item next" target="_self" href="<%= url_for(page.next.path) %>"><span class="nav-indicator-text"><%=__('common.nextPost')%></span><span class="post-nav-title"><span class="item-link"><%= page.next.title %></span><% if (page.next.subTitle) { %><span class="sub-title"><%=page.next.subTitle%></span><% } %></span></a>
     <% } %>
   </div>
 </div>
 <% } %>
 
 <% if(page.donates) { %>
-<div id="page-donates"><%=__('common.donateToAuthor')%>
+<div id="page-donates" role="button" tabindex="0" aria-haspopup="true"><%=__('common.donateToAuthor')%>
   <div id="donate-modal">
     <% page.donates.forEach(donateMethod => { %>
     <img class="qr-code" src="<%=url_for(donateMethod.qrcode)%>" alt="<%=donateMethod.type%>" />
@@ -103,6 +132,9 @@
         <span class="sponsor-name"><%=sponsor.name%></span>
         <span class="sponsor-amount"><%=__('common.sponsored')%> <%=sponsor.amount%></span>
         <span class="sponsor-date"><%=getPostDate(sponsor.date)%></span>
+        <% if (sponsor.message && String(sponsor.message).trim()) { %>
+        <div class="sponsor-message"><%=String(sponsor.message).trim()%></div>
+        <% } %>
       </li>
     <% }); %>
     </ul>
@@ -111,14 +143,14 @@
 <% } %>
 
 <% if (page?.series) { 
-var series = site.posts.filter(item=>item.series && item.series === page?.series).sort('date', -1).toArray()
+var series = site.posts.filter(item=>item.series && item.series === page?.series && !item?.hide?.archive).sort('date', -1).toArray()
 const currentIndex = series.findIndex(item=>item.source === page.source);
 const previousPost = series[currentIndex - 1] || null;
 const nextPost = series[currentIndex + 1] || null;
 const seriesInfo = getSeriesInfo(page?.series);
 %>
 <div class="series-nav">
-  <div class="series-name">
+  <div class="series-name" role="button" tabindex="0" aria-controls="series">
     <div class="series-name-content">
       <i class="series-icon"></i>
       <span><%=page?.series%></span>
@@ -131,10 +163,10 @@ const seriesInfo = getSeriesInfo(page?.series);
   <div class="post-nav-wrap">
     <div class="post-nav">
       <% if (previousPost) { %>
-      <a class="post-nav-item prev" target="_self" href="<%=url_for(previousPost.path)%>"><span class="item-link"><%=previousPost.title %></span><% if (previousPost.subTitle) { %><span class="sub-title"><%=previousPost.subTitle%></span><% } %><span class="nav-indicator-text"><%=__('common.prevPost')%></span></a>
+      <a class="post-nav-item prev" target="_self" href="<%=url_for(previousPost.path)%>"><span class="nav-indicator-text"><%=__('common.prevPost')%></span><span class="post-nav-title"><span class="item-link"><%=previousPost.title %></span><% if (previousPost.subTitle) { %><span class="sub-title"><%=previousPost.subTitle%></span><% } %></span></a>
       <% } %>
       <% if (nextPost) { %>
-      <a class="post-nav-item next" target="_self" href="<%=url_for(nextPost.path)%>"><span class="item-link"><%=nextPost.title %></span><% if (nextPost.subTitle) { %><span class="sub-title"><%=nextPost.subTitle%></span><% } %><span class="nav-indicator-text"><%=__('common.nextPost')%></a>
+      <a class="post-nav-item next" target="_self" href="<%=url_for(nextPost.path)%>"><span class="nav-indicator-text"><%=__('common.nextPost')%></span><span class="post-nav-title"><span class="item-link"><%=nextPost.title %></span><% if (nextPost.subTitle) { %><span class="sub-title"><%=nextPost.subTitle%></span><% } %></span></a>
       <% } %>
     </div>
   </div>
@@ -142,12 +174,12 @@ const seriesInfo = getSeriesInfo(page?.series);
 
   <div id="series" class="series-popup">
     <div class="popup-header">
-      <span class="close-series-popup-icon-wrap">
+      <span class="close-series-popup-icon-wrap" role="button" tabindex="0" aria-label="<%=__('common.close')%>">
         <i class="close-series-popup-icon"></i>
       </span>
       <span class="title"><%=page?.series%></span>
       <span class="details-link">
-        <a href="<%=url_for(`/series/${page.series}/`)%>"><%=__('common.details')%></a>
+        <a href="<%=url_for(`/series/${encodeURIComponent(page.series)}/`)%>"><%=__('common.details')%></a>
       </span>
     </div>
     <div class="series-items">
@@ -177,538 +209,83 @@ const seriesInfo = getSeriesInfo(page?.series);
 <div class="copyright-desc"><%=__('common.copyrightDesc')%></div>
 <% } %>
 
-<% if (theme.comment && page.comment !== false) { %>
-<div id="gitalk-container"></div>
-
-<script defer>
-  var $gitalkInitiated = false;
-  function hashPathname(pathname) {
-    let hash = 2166136261;
-    for (let i = 0; i < pathname.length; i++) {
-      hash ^= pathname.charCodeAt(i);
-      hash +=
-        (hash << 1) +
-        (hash << 4) +
-        (hash << 7) +
-        (hash << 8) +
-        (hash << 24);
-    }
-    return (hash >>> 0).toString(36);
-  }
-
-  function loadGitalk() {
-    if ($gitalkInitiated) {
-      return;
-    }
-    const link = document.createElement("link");
-    link.rel = "stylesheet";
-    link.href = "<%=url_for('/linen-theme/js/gitalk/gitalk.css')%>";
-    document.head.appendChild(link);
-    const script = document.createElement("script");
-    script.src = "<%=url_for('/linen-theme/js/gitalk/gitalk.min.js')%>";
-    const pageId = location.pathname.length > 40 ? hashPathname(location.pathname) : location.pathname;
-    console.log(`GitTalk page ID: ${pageId}`);
-    script.onload = function() {
-      var pageLanguage = "<%=page.language%>" || "<%=config.language%>";
-      var gitalk = new Gitalk({
-        clientID: "<%=theme.comment.client_id%>",
-        clientSecret: "<%=theme.comment.client_secret%>",
-        repo: "<%=theme.comment.repo%>",
-        owner: "<%=theme.comment.owner%>",
-        admin: "<%=theme.comment.admin%>",
-        id: pageId,
-        distractionFreeMode: false,
-        proxy: "<%=theme.comment.proxy%>",
-        language: pageLanguage,
-        pagerDirection: "<%=theme.comment.pager_direction ?? 'last'%>"
-      });
-
-      gitalk.render("gitalk-container");
-    };
-    document.body.appendChild(script);
-    $gitalkInitiated = true;
-  }
-  document.addEventListener("DOMContentLoaded", function() {
-    const observer = new IntersectionObserver((entries, observer) => {
-      entries.forEach((entry) => {
-        if (entry.isIntersecting) {
-          loadGitalk();
-          observer.unobserve(entry.target);
-        }
-      });
-    });
-    const target = document.getElementById("gitalk-initiator");
-    const gitalkContainer = document.getElementById("gitalk-container");
-    if (target) {
-      observer.observe(target);
-    }
-    if (gitalkContainer) {
-      observer.observe(gitalkContainer);
-    }
-  });
-</script>
-<% } %>
-
-<% if ([config?.theme_config?.photoswipe, page.photoswipe ?? true, /<img|\/static\/live-photo\/|live-photo-gallery-item|data-live-photo-src/.test(page?.content)].every(enable=>enable)) {
-  const version = theme.version;
-  const hdrAssetsPrefix = page?.hdrAssetsPrefix || '';
+<% const commentEnabled = Boolean(theme.comment) && (page.comment === true || (page.comment !== false && theme.comment.enable !== false)); %>
+<% if (commentEnabled) {
+  const rawCommentProvider = String(theme.comment.provider || '').trim().toLowerCase();
+  const commentProvider =
+    rawCommentProvider === 'giscus' ||
+    (!rawCommentProvider && (theme.comment.repo_id || theme.comment.category_id))
+      ? 'giscus'
+      : 'gitalk';
 %>
-<link rel="stylesheet" href="<%=url_for(`/linen-theme/css/photoswipe.css?v=${version}`)%>" />
-<link rel="stylesheet" href="<%=url_for(`/linen-theme/custom/css/photoswipe-dynamic-caption-plugin.css?v=${version}`)%>" />
-<script type="module" defer>
-  import PhotoSwipeLightbox from '<%=url_for(`/linen-theme/js/photoswipe/photoswipe-lightbox.esm.min.js?v=${version}`)%>';
-  import PhotoSwipe from '<%=url_for(`/linen-theme/js/photoswipe/photoswipe.esm.min.js?v=${version}`)%>';
-  import PhotoSwipeDynamicCaption from '<%=url_for(`/linen-theme/custom/js/photoswipe-dynamic-caption-plugin.esm.js?v=${version}`)%>';
-  let isPswpOpening = false;
-  let hdrAssetsPrefix = '<%=hdrAssetsPrefix%>';
-  const hiddenLivePhotoTriggers = new Map();
-  const getSafeAreaHeight = () => {
-    const el = document.getElementById('safe-area-test');
-    const height = window.getComputedStyle(el).height;
-    return parseInt(height) || 0;
-  }
-  const smallScreenPadding = {
-    top: 0,
-    bottom: 0,
-    left: 0,
-    right: 0
+<% if (commentProvider === 'giscus') {
+  const giscusConfig = {
+    repo: theme.comment.repo || '',
+    repoId: theme.comment.repo_id || '',
+    category: theme.comment.category || '',
+    categoryId: theme.comment.category_id || '',
+    mapping: theme.comment.mapping || 'pathname',
+    term: theme.comment.term || '',
+    strict: theme.comment.strict ?? '0',
+    reactionsEnabled: theme.comment.reactions_enabled ?? '1',
+    emitMetadata: theme.comment.emit_metadata ?? '0',
+    inputPosition: theme.comment.input_position || 'top',
+    theme: theme.comment.theme || '',
+    lightTheme: theme.comment.light_theme || 'linen',
+    darkTheme: theme.comment.dark_theme || 'linen',
+    linenLightCss: url_for(`/linen-theme/css/giscus-linen-light.css?v=${theme.version}`),
+    linenDarkCss: url_for(`/linen-theme/css/giscus-linen-dark.css?v=${theme.version}`),
+    lang: theme.comment.lang || page.language || config.language || 'en',
+    errorText: __('common.commentsLoadError'),
   };
-  const largeScreenPadding = {
-    top: 30,
-    bottom: 30 + getSafeAreaHeight(),
-    left: 0,
-    right: 0
+%>
+<div id="giscus-container" class="giscus-container is-loading<%= String(giscusConfig.reactionsEnabled) === '0' ? ' no-reactions' : '' %>">
+  <div class="giscus-loading" role="status" aria-live="polite">
+    <span class="giscus-loading-spinner" aria-hidden="true"></span>
+    <span class="giscus-loading-text"><%=__('common.commentsLoading')%></span>
+  </div>
+</div>
+<script id="linen-giscus-config" type="application/json"><%- JSON.stringify(giscusConfig).replace(/<\//g, '<\\/') %></script>
+<script src="<%=url_for(`/linen-theme/js/giscus-init.js?v=${theme.version}`)%>" defer></script>
+<% } else {
+  const gitalkConfig = {
+    cssUrl: url_for(`/linen-theme/js/gitalk/gitalk.css?v=${theme.version}-gitalk`),
+    jsUrl: url_for(`/linen-theme/js/gitalk/gitalk.min.js?v=${theme.version}-gitalk`),
+    clientID: theme.comment.client_id || '',
+    clientSecret: theme.comment.client_secret || '',
+    repo: theme.comment.repo || '',
+    owner: theme.comment.owner || '',
+    admin: theme.comment.admin || '',
+    proxy: theme.comment.proxy || '',
+    language: page.language || config.language || 'en',
+    pagerDirection: theme.comment.pager_direction ?? 'last',
   };
-  const isHDRScreen = window.screen.colorDepth >= 30;
-  const lightbox = new PhotoSwipeLightbox({
-    gallery: '#post',
-    children: 'a.gallery-item',
-    bgOpacity: 1,
-    pswpModule: PhotoSwipe,
-    paddingFn: (viewportSize) => {
-      return viewportSize.x < 700 ? smallScreenPadding : largeScreenPadding
-    },
-  });
-
-  const getExif = (element) => {
-    const exifString = (element && element.dataset && element.dataset.pspwExif) || '';
-    const locationString = (element && element.dataset && element.dataset.pspwLocation) || '';
-    const matches = [...exifString.matchAll(/\{([^}]*)\}/g)].map(match => match[1])
-    if (matches && matches.length) {
-      const locationMatches = [...locationString.matchAll(/\{([^}]*)\}/g)].map(match => match[1]);
-      const keys = ['camera', 'lens', 'iso', 'focusLength', 'ev', 'aperture', 'shutterSpeed', 'hdr'];
-      const [camera, iso, focusLength, aperture, shutterSpeed, ev, lens, isHDR] = matches;
-      const isHDRActive = (isHDRScreen && (!!isHDR || (element && element.href && element.href.includes(hdrAssetsPrefix))) && window.hdrEnabled) ? 'HDR' : ''
-      const exifObj = {
-        camera,
-        iso,
-        focusLength,
-        aperture,
-        shutterSpeed,
-        ev,
-        lens,
-        hdr: isHDRActive,
-        location: (locationMatches && locationMatches.length === 2) ? {
-          url: locationMatches[0],
-          title: locationMatches[1]
-        } : null
-      }
-      const altTextMap = {
-        camera: 'Camera',
-        iso: 'ISO',
-        focusLength: "Focus Length",
-        aperture: 'Aperture',
-        shutterSpeed: 'Shutter Speed',
-        ev: 'Exposure Value',
-        lens: 'Lens',
-        hdr: 'HDR Photo',
-        location: 'Location'
-      }
-      return `<div class="img-exif">${keys.map(key=>exifObj[key]?`<span class="${key}" title="${altTextMap[key]}">${typeof exifObj[key] === 'boolean' ? '' : exifObj[key]}</span>`: '').join('')}${exifObj.location ? `<a href="${exifObj.location.url}"><span class="location">${exifObj.location.title}</span></a>`: ''}</div>`;
-    }
-    return '';
-  }
-  // const captionPlugin = new PhotoSwipeDynamicCaption(lightbox, {
-  //   type: 'auto',
-  // });
-  const captionPlugin = new PhotoSwipeDynamicCaption(lightbox, {
-    type: 'below',
-  });
-
-  const escapeHtml = (value) => String(value || '').replace(/[&<>"']/g, (char) => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;'
-  }[char]));
-
-  const normalizeUrl = (url) => {
-    try {
-      return new URL(url, location.href).href;
-    } catch (error) {
-      return url;
-    }
-  }
-
-  const pauseLivePhotos = () => {
-    document.querySelectorAll('.pswp-live-photo-video').forEach((video) => {
-      video.pause();
-      const livePhotoWrap = video.closest('.pswp-live-photo-wrap');
-      if (livePhotoWrap) {
-        livePhotoWrap.classList.remove('is-playing');
-      }
-    });
-  }
-
-  const setPswpLivePhotoClosing = (enabled) => {
-    if (lightbox && lightbox.pswp && lightbox.pswp.element) {
-      lightbox.pswp.element.classList.toggle('is-closing-live-photo', enabled);
-    }
-  }
-
-  const setPswpLivePhotoOpening = (enabled) => {
-    if (lightbox && lightbox.pswp && lightbox.pswp.element) {
-      lightbox.pswp.element.classList.toggle('is-opening-live-photo', enabled);
-      if (!enabled) {
-        lightbox.pswp.element.classList.remove('is-live-photo-trigger-visible');
-      }
-    }
-  }
-
-  const revealOpeningLivePhotoTrigger = () => {
-    if (!lightbox || !lightbox.pswp || !lightbox.pswp.element) {
-      return;
-    }
-
-    if (!lightbox.pswp.element.classList.contains('is-opening-live-photo')) {
-      return;
-    }
-
-    window.requestAnimationFrame(() => {
-      if (!lightbox || !lightbox.pswp || !lightbox.pswp.element) {
-        return;
-      }
-      lightbox.pswp.element.classList.add('is-live-photo-trigger-visible');
-      window.setTimeout(() => {
-        setPswpLivePhotoOpening(false);
-      }, 360);
-    });
-  }
-
-  const getCurrentGalleryElement = () => (
-    lightbox && lightbox.pswp && lightbox.pswp.currSlide && lightbox.pswp.currSlide.data && lightbox.pswp.currSlide.data.element
-  );
-
-  const isLivePhotoGalleryElement = (element) => (
-    element && element.classList && element.classList.contains('live-photo-gallery-item')
-  );
-
-  const setPageLivePhotoTriggerHidden = (galleryElement) => {
-    const scrollTarget = getScrollTarget(galleryElement);
-    const iframe = scrollTarget && scrollTarget.querySelector && scrollTarget.querySelector('iframe[src*="/static/live-photo/"]');
-    let iframeDocument = null;
-    try {
-      iframeDocument = iframe && iframe.contentDocument;
-    } catch (error) {
-      return;
-    }
-
-    const trigger = iframeDocument && iframeDocument.querySelector('.live-trigger');
-    if (!trigger || hiddenLivePhotoTriggers.has(trigger)) {
-      return;
-    }
-
-    hiddenLivePhotoTriggers.set(trigger, {
-      opacity: trigger.style.opacity,
-      transition: trigger.style.transition,
-      pointerEvents: trigger.style.pointerEvents,
-      visibility: trigger.style.visibility
-    });
-    trigger.style.opacity = '0';
-    trigger.style.transition = 'none';
-    trigger.style.pointerEvents = 'none';
-    trigger.style.visibility = 'hidden';
-  }
-
-  const restorePageLivePhotoTriggers = () => {
-    hiddenLivePhotoTriggers.forEach((previousStyle, trigger) => {
-      trigger.style.opacity = previousStyle.opacity;
-      trigger.style.transition = previousStyle.transition;
-      trigger.style.pointerEvents = previousStyle.pointerEvents;
-      trigger.style.visibility = previousStyle.visibility;
-    });
-    hiddenLivePhotoTriggers.clear();
-  }
-
-  const prepareCurrentLivePhotoClose = () => {
-    const currentElement = getCurrentGalleryElement();
-    const isLivePhoto = isLivePhotoGalleryElement(currentElement);
-    setPswpLivePhotoClosing(isLivePhoto);
-    if (isLivePhoto) {
-      setPageLivePhotoTriggerHidden(currentElement);
-    }
-  }
-
-  const getScrollTarget = (galleryElement) => {
-    if (!galleryElement || !galleryElement.classList || !galleryElement.classList.contains('live-photo-gallery-item')) {
-      return galleryElement;
-    }
-
-    return galleryElement.closest('.lazyload-outer-wrap') || galleryElement;
-  }
-
-  const getLivePhotoThumbElement = (itemData) => {
-    const galleryElement = itemData && itemData.element;
-    if (!galleryElement || !galleryElement.classList || !galleryElement.classList.contains('live-photo-gallery-item')) {
-      return null;
-    }
-
-    const thumbId = galleryElement.dataset && galleryElement.dataset.pswpThumbId;
-    return (thumbId && document.getElementById(thumbId)) ||
-      (galleryElement.closest('.lazyload-outer-wrap') && galleryElement.closest('.lazyload-outer-wrap').querySelector('.lazyload-wrap')) ||
-      null;
-  }
-
-  const syncSwitcherWithGalleryElement = (galleryElement) => {
-    const gridItem = galleryElement && galleryElement.closest && galleryElement.closest('.image-grid.switcher .grid-item');
-    const switcher = gridItem && gridItem.closest && gridItem.closest('.image-grid.switcher');
-    if (!gridItem || !switcher) {
-      return;
-    }
-
-    const items = Array.from(switcher.children).filter((child) => child.classList && child.classList.contains('grid-item'));
-    const activeIndex = items.indexOf(gridItem);
-    const controls = switcher.querySelector('.image-grid-switcher-controls');
-    const buttons = Array.from(switcher.querySelectorAll('.image-grid-switcher-button'));
-
-    if (activeIndex < 0) {
-      return;
-    }
-
-    if (controls && controls.style) {
-      controls.style.setProperty('--switcher-active-index', activeIndex);
-    }
-
-    items.forEach((item, index) => {
-      const isActive = index === activeIndex;
-      item.classList.toggle('active', isActive);
-      item.setAttribute('aria-hidden', isActive ? 'false' : 'true');
-    });
-
-    buttons.forEach((button, index) => {
-      const isActive = index === activeIndex;
-      button.classList.toggle('active', isActive);
-      button.setAttribute('aria-selected', isActive ? 'true' : 'false');
-    });
-  }
-
-  const getLivePhotoHtml = (iframeSrc) => {
-    const livePhotoUrl = new URL(iframeSrc, location.href);
-    const picUrl = livePhotoUrl.searchParams.get('picUrl') || livePhotoUrl.searchParams.get('photoSrc') || '';
-    const videoUrl = livePhotoUrl.searchParams.get('videoUrl') || livePhotoUrl.searchParams.get('videoSrc') || '';
-    const isMuted = livePhotoUrl.searchParams.has('muted');
-    const shouldLoop = livePhotoUrl.searchParams.has('loop');
-    const volume = Number(livePhotoUrl.searchParams.get('volume') || 100);
-
-    if (!picUrl || !videoUrl) {
-      return `<div class="pswp-live-photo-wrap"><img class="pswp-live-photo-img" src="${escapeHtml(picUrl)}" draggable="false" alt="" /></div>`;
-    }
-
-    return `<div class="pswp-live-photo-wrap" data-volume="${Math.min(Math.max(volume, 0), 100)}">
-      <img class="pswp-live-photo-img" src="${escapeHtml(picUrl)}" draggable="false" alt="" />
-      <video class="pswp-live-photo-video" src="${escapeHtml(videoUrl)}" playsinline webkit-playsinline preload="metadata"${isMuted ? ' muted' : ''}${shouldLoop ? ' loop' : ''}></video>
-      <button class="pswp-live-photo-trigger" type="button" aria-label="Play Live Photo">
-        <span class="icon-wrap">
-          <span class="trigger-icon ready"></span>
-          <span class="progress-circle loaded" aria-hidden="true">
-            <svg width="25" height="25" viewBox="0 0 25 25" focusable="false">
-              <circle cx="12.5" cy="12.5" r="11" stroke="#eee" stroke-width="3" fill="none"></circle>
-              <circle cx="12.5" cy="12.5" r="11" stroke="#232323" stroke-width="3" fill="none" stroke-linecap="round"></circle>
-            </svg>
-          </span>
-        </span>
-        <span class="trigger-text">LIVE</span>
-      </button>
-    </div>`;
-  }
-
-  lightbox.addFilter('itemData', (itemData) => {
-    const livePhotoSrc = itemData && itemData.element && itemData.element.dataset && itemData.element.dataset.livePhotoSrc;
-    if (!livePhotoSrc) {
-      return itemData;
-    }
-
-    const iframeSrc = decodeURIComponent(livePhotoSrc);
-    return {
-      ...itemData,
-      msrc: (itemData.element.dataset && itemData.element.dataset.livePhotoPicUrl) || itemData.msrc || itemData.src,
-      thumbCropped: true,
-      src: undefined,
-      type: 'html',
-      html: getLivePhotoHtml(iframeSrc)
-    };
-  });
-
-  lightbox.addFilter('thumbEl', (thumbEl, itemData) => {
-    return getLivePhotoThumbElement(itemData) || thumbEl;
-  });
-
-  lightbox.addFilter('useContentPlaceholder', (usePlaceholder, content) => {
-    const itemData = content && content.data;
-    return getLivePhotoThumbElement(itemData) ? true : usePlaceholder;
-  });
-
-  lightbox.addFilter('placeholderSrc', (placeholderSrc, content) => {
-    const galleryElement = content && content.data && content.data.element;
-    if (galleryElement && galleryElement.classList && galleryElement.classList.contains('live-photo-gallery-item')) {
-      return (galleryElement.dataset && galleryElement.dataset.livePhotoPicUrl) || placeholderSrc;
-    }
-    return placeholderSrc;
-  });
-
-  <% if (page.path === 'gallery/index.html') { %>
-    lightbox.addFilter('placeholderSrc', (placeholderSrc, content) => {
-      const thumbnail = (content && content.slide && content.slide.data && content.slide.data.msrc) || '';
-      return thumbnail || placeholderSrc;
-    });
-  <% } %>
-
-  lightbox.on('uiRegister', function() {
-    lightbox.pswp.ui.registerElement({
-      name: 'custom-caption',
-      order: 9,
-      isButton: false,
-      appendTo: 'root',
-      html: '',
-      onInit: (el, pswp) => {
-        lightbox.pswp.on('change', () => {
-          const currSlideElement = lightbox.pswp.currSlide.data.element;
-          let captionHTML = '';
-          if (currSlideElement) {
-            const gap = (window.innerHeight - lightbox.pswp.currSlide.data.height / lightbox.pswp.currSlide.data.width * window.innerWidth) / 2;
-            captionHTML = getExif(lightbox.pswp.currSlide.data && lightbox.pswp.currSlide.data.element) || '';
-            if (window.innerWidth <= 600) {
-              el.style.top = `${gap}px`;
-              el.classList.add('mobile');
-            } else {
-              el.style.top = 'unset';
-              el.classList.remove('mobile');
-            }
-          }
-          el.innerHTML = captionHTML || '';
-        });
-      }
-    });
-  });
-
-  lightbox.on('beforeOpen', () => {
-    isPswpOpening = true;
-  });
-
-  lightbox.on('openingAnimationEnd', () => {
-    revealOpeningLivePhotoTrigger();
-  });
-
-  lightbox.on('closingAnimationStart', () => {
-    prepareCurrentLivePhotoClose();
-  });
-
-  lightbox.on('closingAnimationEnd', () => {
-    setPswpLivePhotoClosing(false);
-    window.requestAnimationFrame(restorePageLivePhotoTriggers);
-  });
-
-  lightbox.on('change', (e) => {
-    pauseLivePhotos();
-    const currentElement = getCurrentGalleryElement();
-    syncSwitcherWithGalleryElement(currentElement);
-    if (isPswpOpening) {
-      setPswpLivePhotoOpening(isLivePhotoGalleryElement(currentElement));
-      return isPswpOpening = false;
-    }
-    setPswpLivePhotoOpening(false);
-    const currentImage = getScrollTarget(currentElement);
-    if (currentImage && currentImage.scrollIntoView) {
-      currentImage.scrollIntoView({
-        block: 'center',
-        behavior: 'instant'
-      });
-    }
-  });
-
-  lightbox.on('close', () => {
-    prepareCurrentLivePhotoClose();
-    pauseLivePhotos();
-  });
-
-  lightbox.init();
-
-  document.addEventListener('pointerdown', (event) => {
-    if (event.target.closest('.pswp-live-photo-trigger')) {
-      event.stopPropagation();
-    }
-  });
-
-  document.addEventListener('click', async (event) => {
-    const trigger = event.target.closest('.pswp-live-photo-trigger');
-    if (!trigger) {
-      return;
-    }
-
-    event.preventDefault();
-    event.stopPropagation();
-
-    const livePhoto = trigger.closest('.pswp-live-photo-wrap');
-    const video = livePhoto && livePhoto.querySelector && livePhoto.querySelector('.pswp-live-photo-video');
-    if (!video) {
-      return;
-    }
-
-    if (video.paused) {
-      video.volume = Number(livePhoto.dataset.volume || 100) / 100;
-      await video.play();
-      livePhoto.classList.add('is-playing');
-    } else {
-      video.pause();
-      livePhoto.classList.remove('is-playing');
-    }
-  });
-
-  document.addEventListener('pause', (event) => {
-    if (event.target.matches('.pswp-live-photo-video')) {
-      const livePhotoWrap = event.target.closest('.pswp-live-photo-wrap');
-      if (livePhotoWrap) {
-        livePhotoWrap.classList.remove('is-playing');
-      }
-    }
-  }, true);
-
-  window.addEventListener('message', (event) => {
-    if (event.origin !== location.origin) {
-      return;
-    }
-
-    if (lightbox.pswp) {
-      return;
-    }
-
-    const messageUrl = typeof event.data === 'string' ? event.data : (event.data && event.data.picUrl);
-    if (!messageUrl) {
-      return;
-    }
-
-    const targetUrl = normalizeUrl(messageUrl);
-    const target = Array.from(document.querySelectorAll('#post a.gallery-item')).find((element) => {
-      const livePhotoPicUrl = element.dataset.livePhotoPicUrl;
-      return normalizeUrl(livePhotoPicUrl || element.href) === targetUrl;
-    });
-
-    if (target) {
-      target.click();
-    }
-  });
-</script>
+%>
+<div id="gitalk-container"></div>
+<script id="linen-gitalk-config" type="application/json"><%- JSON.stringify(gitalkConfig).replace(/<\//g, '<\\/') %></script>
+<script src="<%=url_for(`/linen-theme/js/gitalk-init.js?v=${theme.version}`)%>" defer></script>
+<% } %>
 <% } %>
 
 <%-partial('partials/related-posts')%>
+
+<% if ([theme?.photoswipe ?? config?.theme_config?.photoswipe, page.photoswipe ?? true, /<img|\/static\/live-photo\/|live-photo-gallery-item|data-live-photo-src/.test(page?.content)].every(enable=>enable)) {
+  const version = theme.version;
+  const hdrAssetsPrefix = page?.hdrAssetsPrefix || '';
+  const useMsrcPlaceholder = Boolean(
+    page.photoswipeUseMsrcPlaceholder ??
+      theme?.photoswipe?.useMsrcPlaceholder ??
+      config?.theme_config?.photoswipe?.useMsrcPlaceholder ??
+      (page.path === 'gallery/index.html')
+  );
+%>
+<link rel="stylesheet" href="<%=url_for(`/linen-theme/css/photoswipe.css?v=${version}`)%>" />
+<link rel="stylesheet" href="<%=url_for(`/linen-theme/css/photoswipe-dynamic-caption-plugin.css?v=${version}`)%>" />
+<script
+  id="linen-photoswipe-init"
+  type="module"
+  src="<%=url_for(`/linen-theme/js/photoswipe-init.js?v=${version}`)%>"
+  data-hdr-assets-prefix="<%=hdrAssetsPrefix%>"
+  data-use-msrc-placeholder="<%=useMsrcPlaceholder ? 'true' : 'false'%>"
+></script>
+<% } %>
