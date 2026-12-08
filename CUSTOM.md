@@ -11,7 +11,7 @@ merges only need to reconcile a small number of hooks.
 - `source/linen-theme/css/custom.scss`: personal CSS loaded as `custom.css`
 - `source/linen-theme/custom/img/`: custom favicon and header logo
 - `source/linen-theme/custom/js/`: custom PhotoSwipe dynamic-caption plugin
-- Custom page layouts: `layout/poem.ejs`, `layout/quotes.ejs`, `layout/travel.ejs`
+- Custom page layouts: `layout/poem.ejs`, `layout/quotes.ejs`
 - Standalone scripts: `scripts/asset-path-fix.js`, `scripts/live-photo.js`,
   `scripts/timeline.js`
 
@@ -35,6 +35,5 @@ The custom templates and badges understand these fields:
 
 - `coverRatio`: e.g. `16:9`, used by posts and series
 - `repost`, `repost_author`, `repost_url`
-- `travel_status`: `准备晃` or `已晃完`
-- `layout: poem`, `layout: quotes`, `layout: travel`
+- `layout: poem`, `layout: quotes`
 - poem fields: `author`, `work`, `type`, `tags`

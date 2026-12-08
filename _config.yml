@@ -21,7 +21,7 @@ themeToggle: true
 
 # Opt-in client-side local search (generates a lightweight JSON index on build)
 search:
-  enable: false
+  enable: true
   path: linen-theme/search-index.json
   content: true
 
@@ -39,3 +39,13 @@ post:
 
 sass:
   outputStyle: compressed
+
+latex:
+  enable: true
+  css: "" # 可选，填入自定义本地路径或 CDN 链接；留空则自动使用主题内置的 KaTeX CSS 与字体
+  options:
+    throwOnError: false # 默认 false
+    strict: ignore      # 默认 "ignore"
+    macros:
+      "\\RR": "\\mathbb{R}"
+      "\\E": "\\mathbb{E}"
